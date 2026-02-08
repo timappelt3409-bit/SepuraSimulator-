@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <title>Sepura STP9000 Simulator Pro</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-select=none">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="manifest.json">
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@700&display=swap');
+        :root { --screen-bg: #9ab; --glass: rgba(255, 255, 255, 0.5); --text-size: 14px; --header-size: 24px; }
+        
+        body { background-color: #050505; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; font-family: 'Roboto Condensed', sans-serif; user-select: none; touch-action: manipulation; }
+        
+        /* Gehäuse */
+        .radio-case { width: 300px; height: 720px; background: linear-gradient(to right, #2a2a2a, #1a1a1a 40%, #1a1a1a 60%, #2a2a2a); border-radius: 40px 40px 60px 60px; position: relative; box-shadow: 0 0 50px #000; border: 4px solid #000; }
+        .antenna { position: absolute; top: -120px; right: 40px; width: 25px; height: 140px; background: linear-gradient(90deg, #000, #333, #000); border-radius: 10px 10px 0 0; z-index: -1; }
+        .emergency-btn { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); width: 70px; height: 20px; background: #ff4500; border-radius: 5px 5px 0 0; cursor: pointer; border: 1px solid #900; }
+        .led { position: absolute; top: 15px; left: 30px; width: 10px; height: 10px; background: #300; border-radius: 50%; transition: 0.2s; }
+        .led.tx { background: #f00 !important; box-shadow: 0 0 10px #f00; }
+        .led.searching { background: #f00; animation: blink-led 0.5s infinite; }
+        @keyframes blink-led { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
+
+        /* Display */
+        .screen-frame { position: absolute; top: 110px; left: 50%; transform: translateX(-50%); width: 240px; height: 190px; background: #000; border-radius: 10px; padding: 5px; }
+        #lcd { width: 100%; height: 100%; background: #151515; display: flex; flex-direction: column; overflow: hidden; position: relative; transition: background 0.5s; }
+        #lcd.on { background: var(--screen-bg); }
+        #lcd.emergency { background: #ffcccc !important; animation: emer-flash 0.5s infinite; }
+        @keyframes emer-flash { 0% { background: #ffcccc; } 50% { background: #ff0000; } }
+
+        #registration-overlay { position: absolute; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.15); display: none; flex-direction: column; justify-content: center; align-items: center; z-index: 20; }
+        .check-circle { width: 70px; height: 70px; background: var(--glass); border-radius: 50%; display: flex; justify-content: center; align-items: center; border: 4px solid #004400; }
+
+        /* UI */
+        .status-bar { display: flex; justify-content: space-between; font-size: 11px; padding: 3px; border-bottom: 1px solid rgba(0,0,0,0.2); visibility: hidden; color: #000; font-weight: bold;}
+        .content-area { flex: 1; display: flex; flex-direction: column; visibility: hidden; padding: 8px; color: #000; font-size: var(--text-size); }
+        .softkey-labels { display: flex; justify-content: space-between; padding: 4px 8px; font-size: 13px; background: rgba(0,0,0,0.1); visibility: hidden; color: #000; font-weight: bold; }
+        .menu-item { padding: 4px; border-radius: 3px; }
+        .menu-item.selected { background: #000; color: var(--screen-bg); }
+
+        /* Tasten */
+        .controls { position: absolute; top: 320px; width: 100%; padding: 0 25px; box-sizing: border-box; }
+        .softkeys-row { display: flex; justify-content: space-between; margin-bottom: 15px; }
+        .btn-soft { width: 70px; height: 12px; background: #333; border: 1px solid #111; border-radius: 4px; cursor: pointer; }
+        .navi-block { display: grid; grid-template-columns: 1fr 1.5fr 1fr; gap: 10px; align-items: center; margin-bottom: 20px; }
+        .btn-pill { height: 45px; border-radius: 15px; border: none; cursor: pointer; color: white; font-size: 18px; }
+        .btn-green { background: linear-gradient(#2d5a27, #1e3c1a); }
+        .btn-red { background: linear-gradient(#8b2626, #5a1a1a); }
+        .d-pad { display: grid; grid-template-areas: ". up ." "left ok right" ". down ."; width: 90px; height: 90px; background: #222; border-radius: 50%; border: 1px solid #444; }
+        .d-btn { background: transparent; border: none; color: #aaa; cursor: pointer; }
+        .d-ok { grid-area: ok; width: 35px; height: 35px; background: #111; border-radius: 50%; border: 1px solid #444; color: white; margin: auto; }
+        .numpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .key { height: 40px; background: linear-gradient(#3a3a3a, #2a2a2a); border-radius: 8px; color: #fff; border: 1px solid #000; cursor: pointer; position: relative; }
+        .key small { font-size: 8px; position: absolute; bottom: 2px; left: 0; right: 0; text-align: center; color: #888; }
+        .ptt-side { position: absolute; left: -15px; top: 250px; width: 15px; height: 120px; background: #222; border-radius: 10px 0 0 10px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div class="radio-case">
+    <div class="antenna"></div>
+    <div class="emergency-btn" onmousedown="startEmergencyTimer()" onmouseup="cancelEmergencyTimer()" ontouchstart="startEmergencyTimer()" ontouchend="cancelEmergencyTimer()"></div>
+    <div class="led" id="led"></div>
+    <div class="ptt-side" onmousedown="ptt(true)" onmouseup="ptt(false)" ontouchstart="ptt(true)" ontouchend="ptt(false)"></div>
+
+    <div class="screen-frame">
+        <div id="lcd">
+            <div id="boot-logo" style="display:none; text-align:center; margin-top:60px; font-weight:900; color:white; font-size:24px;">SEPURA</div>
+            <div id="registration-overlay"><div class="reg-text">Einbuchen</div><div class="check-circle"><span style="color:#006600; font-size:45px;">✓</span></div></div>
+            <div class="status-bar" id="ui-top">
+                <span id="net-icon">TMO 📶</span>
+                <span id="lock-icon"></span>
+                <span id="clock">--:--</span>
+            </div>
+            <div class="content-area" id="ui-main"></div>
+            <div class="softkey-labels" id="ui-bot"><span id="lbl-l">Menü</span><span id="lbl-m"></span><span id="lbl-r">Schrift</span></div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <div class="softkeys-row">
+            <button class="btn-soft" onclick="handleSoftkey('left')"></button>
+            <button class="btn-soft" onclick="handleSoftkey('center')"></button>
+            <button class="btn-soft" onclick="handleSoftkey('right')"></button>
+        </div>
+        <div class="navi-block">
+            <button class="btn-pill btn-green">📞</button>
+            <div class="d-pad">
+                <button class="d-btn" style="grid-area:up" onclick="nav('up')">▲</button>
+                <button class="d-btn" style="grid-area:left" onclick="nav('left')">◀</button>
+                <button class="d-ok" onclick="nav('ok')">OK</button>
+                <button class="d-btn" style="grid-area:right" onclick="nav('right')">▶</button>
+                <button class="d-btn" style="grid-area:down" onclick="nav('down')">▼</button>
+            </div>
+            <button class="btn-pill btn-red" onclick="handleRedClick()">🔴</button>
+        </div>
+        <div class="numpad">
+            <button class="key" onclick="num(1)">1<small>Bereit</small></button>
+            <button class="key" onclick="num(2)">2<small>Wache</small></button>
+            <button class="key" onclick="num(3)">3<small>Übernom.</small></button>
+            <button class="key" onclick="num(4)">4<small>Ziel</small></button>
+            <button class="key" onclick="num(5)">5<small>Sprechw.</small></button>
+            <button class="key" onclick="num(6)">6<small>Abgem.</small></button>
+            <button class="key" onclick="num(7)">7<small>Patient</small></button>
+            <button class="key" onclick="num(8)">8<small>Klinik</small></button>
+            <button class="key" onclick="num(9)">9</button>
+            <button class="key" onmousedown="startLockTimer()" onmouseup="cancelLockTimer()" ontouchstart="startLockTimer()" ontouchend="cancelLockTimer()" onclick="num('*')">*<small>🔒</small></button>
+            <button class="key" onclick="num(0)">0<small>Dring.</small></button>
+            <button class="key" onclick="num('#')">#<small>TMO/DMO</small></button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let isOn = false, isBooting = false, isLocked = false, isEmergency = false;
+    let menuStack = ['idle'], menuIdx = 0, groupIdx = 0;
+    let currentStatus = "Wache", lastStableStatus = "Wache", currentNet = "TMO";
+    let statusTimer, lockTimer, emerTimer;
+
+    const tmoGroups = ["FW_M#", "FW_Sog1#", "FW_Sog2#", "FW_Wasser#"];
+    const dmoGroups = ["FW_107*", "FW_108*", "FW_109*", "FW_110*", "FW_111*", "FW_112*", "FW_113*", "FW_114*", "FW_115*"];
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    function beep(f=1000, d=0.05, type='sine') {
+        if(audioCtx.state === 'suspended') audioCtx.resume();
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = type; o.frequency.value = f; g.gain.value = 0.05;
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(); o.stop(audioCtx.currentTime + d);
+    }
+
+    function playPermit() {
+        const now = audioCtx.currentTime;
+        [850, 950, 1100].forEach((f, i) => {
+            const o = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            o.frequency.value = f;
+            g.gain.setValueAtTime(0.05, now + i*0.04);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + i*0.04 + 0.03);
+            o.connect(g); g.connect(audioCtx.destination);
+            o.start(now + i*0.04); o.stop(now + i*0.04 + 0.04);
+        });
+    }
+
+    function togglePower(on) {
+        const lcd = document.getElementById('lcd');
+        const boot = document.getElementById('boot-logo');
+        if(on) {
+            isOn = true; isBooting = true;
+            lcd.classList.add('on'); boot.style.display = 'block'; beep(1000, 0.2);
+            document.getElementById('led').classList.add('searching');
+            setTimeout(() => {
+                boot.style.display = 'none';
+                if(currentNet === "TMO") showRegistration(); else finishBoot();
+            }, 5000);
+        } else {
+            isOn = false; isEmergency = false;
+            lcd.classList.remove('on', 'emergency');
+            document.querySelectorAll('.status-bar, .content-area, .softkey-labels').forEach(el => el.style.visibility = 'hidden');
+            document.getElementById('led').classList.remove('searching', 'tx');
+            beep(400, 0.3);
+        }
+    }
+
+    function showRegistration() {
+        document.getElementById('registration-overlay').style.display = 'flex';
+        document.getElementById('led').classList.remove('searching');
+        beep(1200, 0.1);
+        setTimeout(() => { document.getElementById('registration-overlay').style.display = 'none'; finishBoot(); }, 4000);
+    }
+
+    function finishBoot() {
+        document.querySelectorAll('.status-bar, .content-area, .softkey-labels').forEach(el => el.style.visibility = 'visible');
+        isBooting = false; render();
+    }
+
+    function render() {
+        if(!isOn || isBooting) return;
+        const main = document.getElementById('ui-main');
+        const state = menuStack[menuStack.length - 1];
+        const curGroups = currentNet === "TMO" ? tmoGroups : dmoGroups;
+
+        if(isEmergency) {
+            main.innerHTML = `<div style="text-align:center;color:red;font-weight:bold;margin-top:20px;">!!! NOTRUF !!!<br>HOT-MIC AKTIV</div>`;
+            return;
+        }
+
+        if(state === 'idle') {
+            main.innerHTML = `<div style="text-align:center;margin-top:20px;">
+                <div style="font-size:var(--header-size);font-weight:bold;">${curGroups[groupIdx]}</div>
+                <div style="color:#a00;font-weight:bold;margin-top:10px;">${currentStatus}</div>
+            </div>`;
+            document.getElementById('lbl-l').innerText = "Menü"; document.getElementById('lbl-r').innerText = "Schrift";
+        } else {
+            const list = state === 'Ordner' ? curGroups : ["Ordner", "Nachrichten", "Einstellungen"];
+            let html = `<div style="font-weight:bold;border-bottom:1px solid #000;margin-bottom:5px;">${state}</div>`;
+            list.forEach((item, i) => {
+                html += `<div class="menu-item ${i === menuIdx ? 'selected' : ''}">${item}</div>`;
+            });
+            main.innerHTML = html;
+            document.getElementById('lbl-l').innerText = "Wählen"; document.getElementById('lbl-r').innerText = "Zurück";
+        }
+    }
+
+    function num(k) {
+        if(!isOn || isBooting || isLocked) return;
+        beep(800, 0.05);
+        if(k === '#') {
+            const old = currentNet; currentNet = (currentNet === "TMO" ? "DMO" : "TMO");
+            groupIdx = 0;
+            document.getElementById('net-icon').innerText = currentNet + (currentNet==="TMO"?" 📶":" ⚡");
+            if(old === "DMO") { beep(400, 0.6); togglePower(true); } else { render(); }
+            return;
+        }
+        if(typeof k === 'number' && menuStack.length === 1) {
+            const txt = {1:"Bereit", 2:"Wache", 3:"Übernommen", 4:"Am Ziel", 5:"Sprechwunsch", 6:"Nicht Bereit", 7:"Patient", 8:"Klinik", 0:"Dringend"};
+            currentStatus = txt[k] || "Status " + k;
+            render(); 
+            setTimeout(() => beep(450, 0.6), 750); // Statusquittungston 0,6s nach 0,75s Pause
+            if(k === 5 || k === 0) {
+                const s = lastStableStatus;
+                setTimeout(() => { currentStatus = s; render(); }, 5000);
+            } else lastStableStatus = currentStatus;
+        }
+    }
+
+    function startEmergencyTimer() { if(!isOn) return; emerTimer = setTimeout(triggerEmergency, 2000); }
+    function cancelEmergencyTimer() { clearTimeout(emerTimer); }
+    function triggerEmergency() {
+        isEmergency = true; document.getElementById('lcd').classList.add('emergency');
+        document.getElementById('led').classList.add('searching');
+        beep(1500, 0.5, 'sawtooth'); render();
+        setTimeout(() => { isEmergency = false; document.getElementById('lcd').classList.remove('emergency'); document.getElementById('led').classList.remove('searching'); render(); }, 10000);
+    }
+
+    function startLockTimer() { if(!isOn) return; lockTimer = setTimeout(() => {
+        isLocked = !isLocked; beep(1000, 0.1);
+        document.getElementById('lock-icon').innerText = isLocked ? "🔒" : "";
+    }, 2000); }
+    function cancelLockTimer() { clearTimeout(lockTimer); }
+
+    function handleSoftkey(pos) {
+        if(!isOn || isBooting) return;
+        const state = menuStack[menuStack.length - 1];
+        
+        if(state === 'idle') {
+            if(pos === 'left') { menuStack.push('Hauptmenü'); menuIdx = 0; }
+            if(pos === 'right') {
+                const root = document.documentElement;
+                const isBig = getComputedStyle(root).getPropertyValue('--text-size') === '20px';
+                root.style.setProperty('--text-size', isBig ? '14px' : '20px');
+                root.style.setProperty('--header-size', isBig ? '24px' : '32px');
+            }
+        } else {
+            if(pos === 'left') nav('ok');
+            if(pos === 'right') menuStack.pop();
+        }
+        render();
+    }
+
+    function nav(dir) {
+        if(!isOn || isBooting || isLocked) return;
+        beep(800, 0.05);
+        const state = menuStack[menuStack.length-1];
+        const curGroups = currentNet === "TMO" ? tmoGroups : dmoGroups;
+
+        if(dir === 'ok') {
+            if(state === 'Hauptmenü') { 
+                const sel = ["Ordner", "Nachrichten", "Einstellungen"][menuIdx];
+                menuStack.push(sel); menuIdx = 0; 
+            } else if(state === 'Ordner') { 
+                groupIdx = menuIdx; menuStack = ['idle']; 
+            }
+        } else {
+            const len = state === 'Ordner' ? curGroups.length : 3;
+            if(dir === 'up' || dir === 'left') menuIdx = (menuIdx - 1 + len) % len;
+            if(dir === 'down' || dir === 'right') menuIdx = (menuIdx + 1) % len;
+            if(state === 'idle') {
+                if(dir === 'up' || dir === 'right') groupIdx = (groupIdx + 1) % curGroups.length;
+                if(dir === 'down' || dir === 'left') groupIdx = (groupIdx - 1 + curGroups.length) % curGroups.length;
+            }
+        }
+        render();
+    }
+
+    function handleRedClick() { if(isBooting) return; if(!isOn) togglePower(true); else if(menuStack.length>1) {menuStack=['idle']; render();} else togglePower(false); }
+    
+    function ptt(a) { 
+        if(isOn && !isBooting && !isLocked) { 
+            document.getElementById('led').classList.toggle('tx', a); 
+            if(a) playPermit(); 
+        } 
+    }
+    
+    setInterval(() => { if(isOn) document.getElementById('clock').innerText = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); }, 1000);
+</script>
+</body>
+</html>
